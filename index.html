@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Rider - Bike Game</title>
+    <style>
+        :root {
+            --primary: #0ff;
+            --secondary: #f0f;
+            --bg-color: #050510;
+            --ui-bg: rgba(0, 0, 0, 0.85);
+            --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Prevent default touch scrolling */
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            overflow: hidden;
+            font-family: var(--font-main);
+            color: white;
+        }
+
+        /* Game Container */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            background: linear-gradient(to bottom, #0a0a20, #150525);
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.2);
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        /* UI Overlays */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Let clicks pass through to canvas/controls */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* HUD */
+        #hud {
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 5px var(--primary);
+            z-index: 10;
+        }
+
+        .score-box span {
+            color: var(--primary);
+            font-weight: bold;
+        }
+
+        /* Menus (Start / Game Over) */
+        .modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: var(--ui-bg);
+            border: 2px solid var(--primary);
+            padding: 40px;
+            text-align: center;
+            border-radius: 10px;
+            box-shadow: 0 0 30px var(--primary);
+            pointer-events: auto;
+            transition: opacity 0.3s ease;
+            z-index: 20;
+            min-width: 300px;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+            display: none; /* Remove from flow */
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            color: var(--primary);
+            font-style: italic;
+            text-transform: uppercase;
+        }
+
+        h2 {
+            color: #ff3333;
+            margin: 0 0 20px 0;
+        }
+
+        p {
+            color: #ccc;
+            margin-bottom: 25px;
+            line-height: 1.5;
+        }
+
+        button {
+            background: transparent;
+            color: var(--primary);
+            border: 2px solid var(--primary);
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            transition: all 0.2s;
+            border-radius: 5px;
+        }
+
+        button:hover {
+            background: var(--primary);
+            color: var(--bg-color);
+            box-shadow: 0 0 15px var(--primary);
+        }
+
+        /* Touch Controls for Mobile */
+        #mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            height: 100px;
+            display: none; /* Hidden by default, shown via JS on touch devices */
+            pointer-events: none;
+            padding: 0 20px;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 15;
+        }
+
+        .control-btn {
+            width: 80px;
+            height: 80px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            pointer-events: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: white;
+            user-select: none;
+        }
+        
+        .control-btn:active {
+            background: rgba(0, 255, 255, 0.3);
+            border-color: var(--primary);
+        }
+
+        .d-pad {
+            display: flex;
+            gap: 15px;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            #mobile-controls {
+                display: flex;
+            }
+            .modal {
+                width: 80%;
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI Layer -->
+    <div class="ui-layer">
+        <div id="hud">
+            <div class="score-box">Distance: <span id="scoreDisplay">0</span>m</div>
+            <div class="score-box">High Score: <span id="highScoreDisplay">0</span>m</div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="startScreen" class="modal">
+            <h1>Anjaan Rider</h1>
+            <p>Avoid the red barriers. Speed increases over time.</p>
+            <p><strong>Controls:</strong><br>Arrows/WASD to Move<br>Space/Up to Jump</p>
+            <button id="startBtn">Start Engine</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="gameOverScreen" class="modal hidden">
+            <h2>CRASHED!</h2>
+            <p>Final Distance: <span id="finalScore" style="color:white; font-weight:bold;">0</span>m</p>
+            <button id="restartBtn">Try Again</button>
+        </div>
+
+        <!-- Mobile Controls -->
+        <div id="mobile-controls">
+            <div class="d-pad">
+                <div class="control-btn" id="btnLeft">←</div>
+                <div class="control-btn" id="btnRight">→</div>
+            </div>
+            <div class="control-btn" id="btnJump">↑</div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * NEON RIDER GAME LOGIC
+ * A lightweight 2D canvas game.
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// UI Elements
+const scoreDisplay = document.getElementById('scoreDisplay');
+const highScoreDisplay = document.getElementById('highScoreDisplay');
+const finalScoreDisplay = document.getElementById('finalScore');
+const startScreen = document.getElementById('startScreen');
+const gameOverScreen = document.getElementById('gameOverScreen');
+const startBtn = document.getElementById('startBtn');
+const restartBtn = document.getElementById('restartBtn');
+
+// Mobile Buttons
+const btnLeft = document.getElementById('btnLeft');
+const btnRight = document.getElementById('btnRight');
+const btnJump = document.getElementById('btnJump');
+
+// Game State
+let animationId;
+let lastTime = 0;
+let score = 0;
+let highScore = localStorage.getItem('neonRiderHighScore') || 0;
+let gameSpeed = 300; // Pixels per second
+let isGameOver = false;
+let isPlaying = false;
+
+// Set High Score UI
+highScoreDisplay.textContent = Math.floor(highScore);
+
+// Resize handling
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Input Handling
+const keys = {
+    ArrowUp: false,
+    ArrowLeft: false,
+    ArrowRight: false,
+    Space: false,
+    KeyW: false,
+    KeyA: false,
+    KeyD: false
+};
+
+window.addEventListener('keydown', (e) => {
+    if(e.code === 'Space') keys.Space = true;
+    if(keys.hasOwnProperty(e.code)) keys[e.code] = true;
+});
+
+window.addEventListener('keyup', (e) => {
+    if(e.code === 'Space') keys.Space = false;
+    if(keys.hasOwnProperty(e.code)) keys[e.code] = false;
+});
+
+// Mobile Touch Handlers
+const addTouch = (elem, code) => {
+    elem.addEventListener('touchstart', (e) => { e.preventDefault(); keys[code] = true; });
+    elem.addEventListener('touchend', (e) => { e.preventDefault(); keys[code] = false; });
+};
+addTouch(btnLeft, 'ArrowLeft');
+addTouch(btnRight, 'ArrowRight');
+addTouch(btnJump, 'ArrowUp');
+
+// Game Classes
+class Player {
+    constructor() {
+        this.width = 40;
+        this.height = 60;
+        this.x = canvas.width / 2 - this.width / 2;
+        this.y = canvas.height - 150;
+        this.vx = 0;
+        this.vy = 0;
+        this.speed = 400;
+        this.jumpForce = -750; // Jump height
+        this.gravity = 2000;
+        this.grounded = true;
+        this.color = '#0ff';
+        this.tilt = 0;
+    }
+
+    update(dt) {
+        // Horizontal Movement
+        if (keys.ArrowLeft || keys.KeyA) {
+            this.vx = -this.speed;
+            this.tilt = -10 * (Math.PI / 180);
+        } else if (keys.ArrowRight || keys.KeyD) {
+            this.vx = this.speed;
+            this.tilt = 10 * (Math.PI / 180);
+        } else {
+            this.vx = 0;
+            this.tilt = 0;
+        }
+
+        this.x += this.vx * dt;
+
+        // Boundaries
+        if (this.x < 50) this.x = 50;
+        if (this.x > canvas.width - 50 - this.width) this.x = canvas.width - 50 - this.width;
+
+        // Jump & Gravity
+        if ((keys.ArrowUp || keys.KeyW || keys.Space) && this.grounded) {
+            this.vy = this.jumpForce;
+            this.grounded = false;
+            createParticles(this.x + this.width/2, this.y + this.height, 10, '#fff'); // Dust effect
+        }
+
+        this.vy += this.gravity * dt;
+        this.y += this.vy * dt;
+
+        // Ground Collision (Road level)
+        const groundLevel = canvas.height - 100;
+        if (this.y > groundLevel - this.height) {
+            this.y = groundLevel - this.height;
+            this.vy = 0;
+            this.grounded = true;
+        }
+    }
+
+    draw() {
+        ctx.save();
+        ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
+        ctx.rotate(this.tilt);
+        
+        // Neon Glow
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = this.color;
+
+        // Draw Bike Body (Abstract)
+        ctx.fillStyle = this.color;
+        ctx.fillRect(-15, -20, 30, 40); // Main body
+        
+        // Wheels
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(-15, 20, 8, 0, Math.PI * 2); // Back wheel
+        ctx.arc(15, 20, 8, 0, Math.PI * 2); // Front wheel
+        ctx.fill();
+
+        // Rider Head
+        ctx.fillStyle = '#f0f';
+        ctx.beginPath();
+        ctx.arc(0, -15, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+}
+
+class Obstacle {
+    constructor() {
+        this.width = Math.random() * 40 + 40; // 40 to 80 width
+        this.height = 30;
+        this.x = Math.random() * (canvas.width - 100) + 50;
+        this.y = -100;
+        this.color = '#ff3333';
+        this.markedForDeletion = false;
+        this.type = Math.random() > 0.5 ? 'rock' : 'barrier';
+    }
+
+    update(dt) {
+        this.y += gameSpeed * dt;
+        if (this.y > canvas.height) {
+            this.markedForDeletion = true;
+            score += 10; // Points for passing obstacle
+        }
+    }
+
+    draw() {
+        ctx.save();
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = this.color;
+        ctx.fillStyle = this.color;
+
+        if (this.type === 'rock') {
+            // Triangle shape
+            ctx.beginPath();
+            ctx.moveTo(this.x, this.y + this.height);
+            ctx.lineTo(this.x + this.width / 2, this.y);
+            ctx.lineTo(this.x + this.width, this.y + this.height);
+            ctx.fill();
+        } else {
+            // Barrier shape
+            ctx.fillRect(this.x, this.y, this.width, this.height);
+            // Stripes
+            ctx.fillStyle = '#000';
+            ctx.fillRect(this.x + 5, this.y + 5, this.width - 10, this.height - 10);
+        }
+        ctx.restore();
+    }
+}
+
+class Particle {
+    constructor(x, y, color) {
+        this.x = x;
+        this.y = y;
+        this.size = Math.random() * 3 + 1;
+        this.speedX = Math.random() * 100 - 50;
+        this.speedY = Math.random() * 100 - 50;
+        this.color = color;
+        this.life = 1.0; // 100% opacity
+    }
+    update(dt) {
+        this.x += this.speedX * dt;
+        this.y += this.speedY * dt;
+        this.life -= dt * 2; // Fade out speed
+    }
+    draw() {
+        ctx.save();
+        ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.x, this.y, this.size, this.size);
+        ctx.restore();
+    }
+}
+
+// Game Variables
+let player;
+let obstacles = [];
+let particles = [];
+let obstacleTimer = 0;
+let obstacleInterval = 1.5; // Seconds between obstacles
+
+function init() {
+    player = new Player();
+    obstacles = [];
+    particles = [];
+    score = 0;
+    gameSpeed = 400;
+    obstacleInterval = 1.5;
+    isGameOver = false;
+    isPlaying = true;
+    scoreDisplay.textContent = '0';
+    lastTime = performance.now();
+    
+    startScreen.classList.add('hidden');
+    gameOverScreen.classList.add('hidden');
+    
+    requestAnimationFrame(gameLoop);
+}
+
+function createParticles(x, y, count, color) {
+    for (let i = 0; i < count; i++) {
+        particles.push(new Particle(x, y, color));
+    }
+}
+
+function drawEnvironment() {
+    // Draw Road
+    const groundY = canvas.height - 100;
+    
+    // Road Surface
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, groundY, canvas.width, 100);
+    
+    // Horizon Line
+    ctx.strokeStyle = '#0ff';
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = '#0ff';
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(canvas.width, groundY);
+    ctx.stroke();
+    ctx.shadowBlur = 0; // Reset
+
+    // Moving Grid Lines (Perspective effect)
+    ctx.strokeStyle = 'rgba(255, 0, 255, 0.3)';
+    ctx.lineWidth = 1;
+    
+    // Vertical lines moving
+    const timeOffset = (Date.now() / 1000 * gameSpeed) % 100;
+    for(let i=0; i<canvas.width; i+=100) {
+        ctx.beginPath();
+        ctx.moveTo(i, groundY);
+        ctx.lineTo(i, canvas.height);
+        ctx.stroke();
+    }
+
+    // Horizontal moving lines
+    for(let i=0; i<100; i+=20) {
+        let y = groundY + i + timeOffset;
+        if(y > canvas.height) y -= 100;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+    }
+}
+
+function checkCollision(rect1, rect2) {
+    return (
+        rect1.x < rect2.x + rect2.width &&
+        rect1.x + rect1.width > rect2.x &&
+        rect1.y < rect2.y + rect2.height &&
+        rect1.y + rect1.height > rect2.y
+    );
+}
+
+function gameOver() {
+    isGameOver = true;
+    isPlaying = false;
+    
+    // Update High Score
+    if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('neonRiderHighScore', highScore);
+        highScoreDisplay.textContent = Math.floor(highScore);
+    }
+
+    finalScoreDisplay.textContent = Math.floor(score);
+    gameOverScreen.classList.remove('hidden');
+    
+    // Explosion effect
+    createParticles(player.x + player.width/2, player.y + player.height/2, 30, '#ff3333');
+    createParticles(player.x + player.width/2, player.y + player.height/2, 20, '#0ff');
+}
+
+function gameLoop(timestamp) {
+    if (!isPlaying && !isGameOver) return; // Paused or not started
+
+    const dt = (timestamp - lastTime) / 1000;
+    lastTime = timestamp;
+
+    // Clear Screen
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    drawEnvironment();
+
+    if (!isGameOver) {
+        // Update Game Difficulty
+        gameSpeed += dt * 5; // Accelerate slowly
+        score += dt * 10; // Distance score
+        scoreDisplay.textContent = Math.floor(score);
+
+        // Spawn Obstacles
+        obstacleTimer += dt;
+        if (obstacleTimer > obstacleInterval) {
+            obstacles.push(new Obstacle());
+            obstacleTimer = 0;
+            // Make obstacles spawn faster as speed increases
+            obstacleInterval = Math.max(0.5, 2.0 - (gameSpeed / 1000)); 
+        }
+
+        player.update(dt);
+        
+        // Collision Check
+        for (let obs of obstacles) {
+            // Simple collision box adjustment for better feel
+            const playerHitbox = {
+                x: player.x + 5,
+                y: player.y + 5,
+                width: player.width - 10,
+                height: player.height - 10
+            };
+            const obsHitbox = {
+                x: obs.x + 5,
+                y: obs.y + 5,
+                width: obs.width - 10,
+                height: obs.height - 10
+            };
+
+            if (checkCollision(playerHitbox, obsHitbox)) {
+                gameOver();
+            }
+        }
+    }
+
+    player.draw();
+
+    // Handle Obstacles
+    obstacles.forEach(obs => {
+        if(!isGameOver) obs.update(dt);
+        obs.draw();
+    });
+    obstacles = obstacles.filter(obs => !obs.markedForDeletion);
+
+    // Handle Particles
+    particles.forEach(p => {
+        p.update(dt);
+        p.draw();
+    });
+    particles = particles.filter(p => p.life > 0);
+
+    if (isPlaying || particles.length > 0) {
+        animationId = requestAnimationFrame(gameLoop);
+    }
+}
+
+// Event Listeners for Buttons
+startBtn.addEventListener('click', init);
+restartBtn.addEventListener('click', init);
+
+</script>
+</body>
+</html>
